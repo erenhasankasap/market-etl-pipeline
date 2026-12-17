@@ -1,62 +1,46 @@
-# 📈 Market ETL Pipeline
+# Market ETL Pipeline
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-blue?logo=postgresql) ![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker&logoColor=white) ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-ORM-red)
+A Python worker downloads five days of daily AAPL prices with yfinance, transforms the data with pandas, and stores it in PostgreSQL 15. Docker Compose runs the worker and database together.
 
-An automated, containerized **Extract, Transform, Load (ETL)** pipeline designed to harvest financial time-series data and build a robust data lake for quantitative research and algorithmic trading models. 
+[Python worker](app/main.py) · [Compose configuration](docker-compose.yaml)
 
-## 🏗️ Architecture & Core Technologies
-This project is built with a microservices-oriented architecture, emphasizing *Separation of Concerns* and reproducible environments:
-* **Python (Data Worker):** Handles the extraction of OHLCV (Open, High, Low, Close, Volume) data via Yahoo Finance API (`yfinance`), transforms complex multi-index DataFrames, and ensures data integrity.
-* **PostgreSQL (Data Storage):** Serves as the robust, persistent relational database holding historical market data, optimized for high-speed quantitative querying.
-* **SQLAlchemy (ORM):** Bridges the Python worker and the database, defining rigorous data schemas and managing connection pools and safe transactions (commit/rollback).
-* **Docker & Docker Compose:** Encapsulates the entire infrastructure into isolated containers with a custom network and persistent volume storage (`Named Volumes`).
+## Data flow
 
-## 🚀 Current Status (v1.0 - Core Pipeline Completed)
-As of the current iteration, the foundational pipeline is fully operational.
-* ✅ **Extract:** Successfully pulls historical daily market data for specified assets (e.g., AAPL, NVDA) using `yfinance`.
-* ✅ **Transform:** Flattens MultiIndex Pandas DataFrames and casts financial metrics into strict database-compatible formats (Double Precision/Float for prices, BigInteger for volumes).
-* ✅ **Load:** Safely inserts the transformed objects into the PostgreSQL database using SQLAlchemy sessions.
-* ✅ **Infrastructure:** The system runs flawlessly via `docker compose up`, with database persistence preventing data loss between container restarts.
+1. **Extract** daily open, high, low, close, and volume data for the ticker configured in `app/main.py`.
+2. **Transform** the pandas MultiIndex into flat columns and convert prices and volumes to database-compatible numeric types.
+3. **Load** rows into `market_data` with SQLAlchemy. The worker commits the transaction on success and rolls it back on error.
 
-## 🛠️ Quick Start
+PostgreSQL stores its data in the named volume `db_data`. Restarting the containers keeps existing rows. The worker currently inserts records without checking for overlapping dates, so repeated runs can create duplicates.
 
-**Prerequisites:** You must have [Docker](https://www.docker.com/) and Docker Compose installed on your system.
+## Run locally
 
-1. Clone the repository:
+Install Git, Docker, and Docker Compose. Use an isolated development environment and keep the sample database configuration local.
+
 ```bash
-git clone [https://github.com/erenkasap/market-etl-pipeline.git](https://github.com/erenkasap/market-etl-pipeline.git)
+git clone https://github.com/erenhasankasap/market-etl-pipeline.git
 cd market-etl-pipeline
-```
-
-2. Start the pipeline in detached mode:
-```bash
 docker compose up -d --build
-```
-
-3. To view the data inside the database, open a terminal tunnel to the Postgres container:
-```bash
+docker compose logs
 docker compose exec postgres psql -U eren -d market-data
 ```
 
-4. Query the data:
+In psql, inspect the loaded rows and check the ticker count.
+
 ```sql
-SELECT * FROM market_data;
+SELECT * FROM market_data LIMIT 5;
+SELECT ticker, COUNT(*) AS rows_loaded FROM market_data GROUP BY ticker;
 ```
 
-## 🗺️ Future Roadmap & Quantitative Goals
+Exit psql with `\q`. Run `docker compose down` to stop the services while retaining the volume.
 
-This pipeline is the foundational layer for advanced quantitative financial modeling. Future development phases include:
+## Roadmap
 
-### Phase 1: Data Integrity & Automation
-* **Idempotency (Upserts):** Implement `ON CONFLICT DO UPDATE` constraints at the database level to prevent duplicate row insertions when the script is run multiple times.
-* **Workflow Orchestration:** Integrate **Apache Airflow** or `cron` to schedule the pipeline to run automatically at market close every day.
-* **Dynamic Extraction:** Refactor the extraction logic to pull data for a dynamic basket of assets (e.g., S&P 500 constituents) rather than hardcoded tickers.
+- Add a unique key for ticker and trading date and use PostgreSQL upserts for repeatable loads.
+- Move ticker selection into configuration and schedule runs with cron or Airflow.
+- Explore time-series models, volatility analysis, classification, and cross-asset correlations in separate research notebooks.
 
-### Phase 2: Quantitative Modeling & AI Integration
-* **Statistical Analysis:** Connect the database to Jupyter environments to run Time-Series models like **ARIMA** (AutoRegressive Integrated Moving Average) and **GARCH** (for volatility clustering).
-* **Machine Learning:** Utilize the structured OHLCV data to train predictive classification models using **XGBoost** and **Random Forests**.
-* **Graph-Based Correlation:** Apply Graph Neural Networks (GNNs) to analyze the complex correlation matrix between different equities.
+## Author
 
-## 👨‍💻 Author
-**Eren Hasan Kasap** B.E. Mathematical Engineering Student | Aspiring Quantitative Researcher  
-[LinkedIn](https://www.linkedin.com/in/erenkasap) | [Portfolio](https://erenhasankasap.tech)
+Eren Hasan Kasap · Mathematical Engineering, Yıldız Technical University
+
+[LinkedIn](https://www.linkedin.com/in/erenkasap/) · [Portfolio](https://www.erenhasankasap.tech/)
